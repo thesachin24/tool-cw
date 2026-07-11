@@ -40,6 +40,7 @@ export function Sidebar() {
 
   return (
     <aside
+      data-dashboard-sidebar
       className={cn(
         "relative hidden md:flex flex-col h-screen border-r border-border bg-card transition-all duration-300 shrink-0",
         collapsed ? "w-16" : "w-60"

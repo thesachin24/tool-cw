@@ -16,18 +16,15 @@ interface Particle {
 // ─── Cute pastel default slices ───────────────────────────────────────────────
 
 const DEFAULT_SLICES: ColorSlice[] = [
-  { id: "1",  color: "#FF6B9D", name: "Hot Pink"      },
-  { id: "2",  color: "#A07BE0", name: "Lavender"      },
-  { id: "3",  color: "#3ECFAA", name: "Mint"          },
-  { id: "4",  color: "#FF9A5C", name: "Peach"         },
-  { id: "5",  color: "#5BA8FF", name: "Sky Blue"      },
-  { id: "6",  color: "#E055C0", name: "Orchid"        },
-  { id: "7",  color: "#40D47A", name: "Sage Green"    },
-  { id: "8",  color: "#FFD044", name: "Buttercup"     },
-  { id: "9",  color: "#B07FFF", name: "Lilac"         },
-  { id: "10", color: "#FF5757", name: "Coral Red"     },
-  { id: "11", color: "#54AAFF", name: "Periwinkle"    },
-  { id: "12", color: "#FF4F9A", name: "Rose"          },
+  { id: "1", color: "#FF8FB1", name: "Blush Pink" },
+  { id: "2", color: "#F15B5B", name: "Cherry Red" },
+  { id: "3", color: "#5BC878", name: "Mint Green" },
+  { id: "4", color: "#5DA9F6", name: "Ocean Blue" },
+  { id: "5", color: "#F7D154", name: "Lime Yellow" },
+  { id: "6", color: "#F59E42", name: "Sunset Orange" },
+  { id: "7", color: "#F7F7F7", name: "Pearl White" },
+  { id: "8", color: "#9CA3AF", name: "Smoky Grey" },
+  { id: "9", color: "#2F2F2F", name: "Midnight Black" },
 ];
 
 // Multi-color pearl palette (cute pastels)
@@ -67,27 +64,29 @@ function isLight(hex:string){
 
 // ─── Cute wheel drawing ───────────────────────────────────────────────────────
 
-function drawWheel(canvas: HTMLCanvasElement, slices: ColorSlice[], rot: number, speed: number) {
+function drawWheel(canvas: HTMLCanvasElement, slices: ColorSlice[], rot: number, speed: number, logo?: HTMLImageElement|null) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const S=canvas.width, cx=S/2, cy=S/2, R=S/2-26;
   const n=slices.length, sa=(2*Math.PI)/n;
   ctx.clearRect(0,0,S,S);
 
-  // ── Soft drop shadow behind whole wheel ────────────────────────────────────
+  // ── Soft pink drop shadow behind whole wheel ───────────────────────────────
   ctx.save();
   ctx.shadowBlur=55; ctx.shadowColor="rgba(255,80,150,0.55)";
   ctx.beginPath(); ctx.arc(cx,cy,R+26,0,2*Math.PI);
   ctx.fillStyle="#ff75aa"; ctx.fill();
   ctx.restore();
 
-  // ── Outer pink platform ring ──────────────────────────────────────────────
+  // ── Outer platform ring — pink only ────────────────────────────────────────
   const pinkRing=ctx.createRadialGradient(cx,cy,R,cx,cy,R+26);
   pinkRing.addColorStop(0,"#ff9ec8"); pinkRing.addColorStop(0.5,"#ff70a0"); pinkRing.addColorStop(1,"#ff4d88");
   ctx.beginPath(); ctx.arc(cx,cy,R+26,0,2*Math.PI);
   ctx.fillStyle=pinkRing; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,R+26,0,2*Math.PI);
+  ctx.lineWidth=3; ctx.strokeStyle="#ff4d88"; ctx.stroke();
 
-  // ── White accent dots on the pink ring ────────────────────────────────────
+  // ── White accent dots on the pink ring ─────────────────────────────────────
   for(let i=0;i<n;i++){
     const a=rot+i*sa;
     const dx=cx+Math.cos(a)*(R+18), dy=cy+Math.sin(a)*(R+18);
@@ -161,21 +160,26 @@ function drawWheel(canvas: HTMLCanvasElement, slices: ColorSlice[], rot: number,
   ctx.beginPath(); ctx.arc(cx,cy,hR,0,2*Math.PI);
   ctx.fillStyle="#ffffff"; ctx.fill();
 
-  // Pink concentric rings inside hub
-  ctx.beginPath(); ctx.arc(cx,cy,hR*0.72,0,2*Math.PI);
-  ctx.fillStyle="#ffb0d8"; ctx.fill();
-  ctx.beginPath(); ctx.arc(cx,cy,hR*0.48,0,2*Math.PI);
-  ctx.fillStyle="#ff80b8"; ctx.fill();
-
-  // Spinning flower
-  ctx.save(); ctx.translate(cx,cy); ctx.rotate(rot*2.5);
-  ctx.font=`${hR*1.5}px serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
-  ctx.globalAlpha=0.85; ctx.fillText("✿",0,1); ctx.globalAlpha=1;
-  ctx.restore();
+  // Center logo (fixed — does not spin with wheel)
+  if(logo?.complete&&logo.naturalWidth>0){
+    const pad=hR*0.14, logoR=hR-pad;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx,cy,logoR,0,2*Math.PI); ctx.clip();
+    const aspect=logo.naturalWidth/logo.naturalHeight;
+    let dw=logoR*2, dh=logoR*2;
+    if(aspect>1) dh=dw/aspect; else dw=dh*aspect;
+    ctx.drawImage(logo,cx-dw/2,cy-dh/2,dw,dh);
+    ctx.restore();
+  }else{
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(rot*2.5);
+    ctx.font=`${hR*1.5}px serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.globalAlpha=0.85; ctx.fillStyle="#ff80b8"; ctx.fillText("✿",0,1); ctx.globalAlpha=1;
+    ctx.restore();
+  }
 
   // Hub border
   ctx.beginPath(); ctx.arc(cx,cy,hR,0,2*Math.PI);
-  ctx.lineWidth=2.5; ctx.strokeStyle="rgba(255,100,165,0.95)"; ctx.stroke();
+  ctx.lineWidth=2.5; ctx.strokeStyle="rgba(66,133,244,0.95)"; ctx.stroke();
 }
 
 // ─── Confetti ─────────────────────────────────────────────────────────────────
@@ -221,8 +225,12 @@ export default function SpinnerPage() {
   const rotRef    = useRef(0);
   const pRef      = useRef<Particle[]>([]);
   const audioRef  = useRef<AudioContext|null>(null);
+  const logoRef   = useRef<HTMLImageElement|null>(null);
 
   const [slices,   setSlices]  = useState<ColorSlice[]>(DEFAULT_SLICES);
+  const slicesRef = useRef(DEFAULT_SLICES);
+  useEffect(()=>{slicesRef.current=slices;},[slices]);
+
   const [spinning, setSpinning]= useState(false);
   const [winner,   setWinner]  = useState<ColorSlice|null>(null);
   const [showWin,  setShowWin] = useState(false);
@@ -260,6 +268,10 @@ export default function SpinnerPage() {
     document.addEventListener("fullscreenchange",fn);
     return ()=>document.removeEventListener("fullscreenchange",fn);
   },[]);
+  useEffect(()=>{
+    document.documentElement.classList.toggle("spinner-fullscreen",isFS);
+    return ()=>document.documentElement.classList.remove("spinner-fullscreen");
+  },[isFS]);
 
   // ── Audio ───────────────────────────────────────────────────────────────────
   const ac=useCallback(()=>{
@@ -380,9 +392,19 @@ export default function SpinnerPage() {
     }catch{/*ignore*/}
   },[muted,ac]);
 
+  // ── Load center logo ────────────────────────────────────────────────────────
+  useEffect(()=>{
+    const img=new Image();
+    img.src="/logo.svg";
+    img.onload=()=>{
+      logoRef.current=img;
+      if(wheelRef.current) drawWheel(wheelRef.current,slicesRef.current,rotRef.current,0,img);
+    };
+  },[]);
+
   // ── Draw ────────────────────────────────────────────────────────────────────
   useEffect(()=>{
-    if(wheelRef.current) drawWheel(wheelRef.current,slices,rotRef.current,0);
+    if(wheelRef.current) drawWheel(wheelRef.current,slices,rotRef.current,0,logoRef.current);
   },[slices]);
 
   // ── Confetti ────────────────────────────────────────────────────────────────
@@ -422,11 +444,11 @@ export default function SpinnerPage() {
       const cur=start+total*easeOutQuint(t);
       rotRef.current=cur;
       if(cur-lastTick>=segA){lastTick=cur;playTick(300+(1-t)*700);}
-      if(wheelRef.current)drawWheel(wheelRef.current,slices,cur,1-t);
+      if(wheelRef.current)drawWheel(wheelRef.current,slices,cur,1-t,logoRef.current);
       if(t<1){animRef.current=requestAnimationFrame(go);return;}
 
       rotRef.current=start+total;
-      if(wheelRef.current)drawWheel(wheelRef.current,slices,start+total,0);
+      if(wheelRef.current)drawWheel(wheelRef.current,slices,start+total,0,logoRef.current);
 
       const norm=(((-(Math.PI/2))-(start+total))%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
       const win=slices[Math.floor(norm/segA)%n];
@@ -451,7 +473,7 @@ export default function SpinnerPage() {
     cancelAnimationFrame(animRef.current);rotRef.current=0;
     setSlices(DEFAULT_SLICES);setSpinning(false);
     setWinner(null);setShowWin(false);setEggOpen(false);stopConf();
-    setTimeout(()=>{if(wheelRef.current)drawWheel(wheelRef.current,DEFAULT_SLICES,0,0);},50);
+    setTimeout(()=>{if(wheelRef.current)drawWheel(wheelRef.current,DEFAULT_SLICES,0,0,logoRef.current);},50);
   };
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -600,7 +622,7 @@ export default function SpinnerPage() {
               ? <><span className="h-2 w-2 rounded-full bg-pink-400 animate-pulse"/>Spinning your destiny…</>
               : winner
               ? <><span className="h-3 w-3 rounded-full border border-pink-200 shrink-0" style={{background:winner.color}}/><span className="text-gray-600">{winner.name}!</span></>
-              : <>🎨 <span className="text-gray-500">Spin to reveal your lucky color</span></>}
+              : <>🎨 <span className="text-gray-500">Spin to reveal the Lucky Egg</span></>}
           </div>
 
           {/* Wheel with pointer */}
@@ -608,12 +630,14 @@ export default function SpinnerPage() {
             {/* Glow rings */}
             <div className="absolute rounded-full pointer-events-none"
               style={{ width:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 36px)`, height:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 36px)`,
-                border:"2px solid rgba(255,100,160,0.65)", animation:"spPulse 3s ease-in-out infinite" }}/>
+                border:"2px solid rgba(255,100,160,0.65)", boxShadow:"0 0 24px rgba(255,80,150,0.3)",
+                animation:"spPulse 3s ease-in-out infinite" }}/>
             <div className="absolute rounded-full pointer-events-none"
               style={{ width:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 68px)`, height:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 68px)`,
-                border:"1px solid rgba(160,100,240,0.45)", animation:"spPulse 3s ease-in-out 1.2s infinite" }}/>
+                border:"1px solid rgba(255,150,190,0.45)", boxShadow:"0 0 16px rgba(255,100,160,0.2)",
+                animation:"spPulse 3s ease-in-out 1.2s infinite" }}/>
 
-            {/* Cute pink pointer */}
+            {/* Pink pointer */}
             <div className="absolute z-20 pointer-events-none"
               style={{ top:0, left:"50%", transform:"translate(-50%,-50%)" }}>
               <div style={{ width:0, height:0,
@@ -625,7 +649,7 @@ export default function SpinnerPage() {
 
             <canvas ref={wheelRef} width={CS} height={CS} className="relative z-10 block"
               style={{ width:isFS?"min(78vh,680px)":"min(78vmin,500px)", height:isFS?"min(78vh,680px)":"min(78vmin,500px)",
-                filter:spinning?"drop-shadow(0 0 40px rgba(255,80,140,0.75))":"drop-shadow(0 8px 30px rgba(255,80,140,0.5))" }}/>
+                filter:spinning?"drop-shadow(0 0 40px rgba(255,80,140,0.75))":"drop-shadow(0 0 28px rgba(255,80,140,0.45))", borderRadius:"50%" }}/>
           </div>
 
           {/* Spin button */}
@@ -638,6 +662,7 @@ export default function SpinnerPage() {
               color:spinning?"rgba(150,100,120,0.5)":"#ffffff",
               boxShadow:spinning?"none":"0 0 40px rgba(255,107,157,0.45), 0 8px 24px rgba(255,107,157,0.3), inset 0 1px 0 rgba(255,255,255,0.35)",
               border:"1.5px solid rgba(255,255,255,0.35)",
+              marginTop: "40px",
               transform:spinning?"scale(0.95)":undefined }}
             onMouseEnter={e=>{if(!spinning)e.currentTarget.style.transform="scale(1.06)";}}
             onMouseLeave={e=>{e.currentTarget.style.transform=spinning?"scale(0.95)":"scale(1)";}}>
@@ -777,6 +802,8 @@ export default function SpinnerPage() {
         @keyframes spOrb4{from{transform:translate(0,0)}to{transform:translate(5%,-8%)}}
         @keyframes spFloat{from{transform:translateY(0) rotate(-5deg) scale(1)}to{transform:translateY(-14px) rotate(7deg) scale(1.08)}}
         @keyframes spPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(1.025)}}
+        html.spinner-fullscreen [data-dashboard-sidebar]{display:none!important}
+        html.spinner-fullscreen main.flex-1{max-width:100%}
         @keyframes spShimmer{0%{left:-120%}100%{left:220%}}
         @keyframes eggLid{
           0%  {transform:rotate(0deg) translateY(0);opacity:1}
