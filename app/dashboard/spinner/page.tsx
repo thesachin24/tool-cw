@@ -64,10 +64,10 @@ function isLight(hex:string){
 
 // ─── Cute wheel drawing ───────────────────────────────────────────────────────
 
-function drawWheel(canvas: HTMLCanvasElement, slices: ColorSlice[], rot: number, speed: number, logo?: HTMLImageElement|null) {
+function drawWheel(canvas: HTMLCanvasElement, slices: ColorSlice[], rot: number, speed: number, size = CS) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const S=canvas.width, cx=S/2, cy=S/2, R=S/2-26;
+  const S=size, cx=S/2, cy=S/2, R=S/2-26;
   const n=slices.length, sa=(2*Math.PI)/n;
   ctx.clearRect(0,0,S,S);
 
@@ -156,26 +156,9 @@ function drawWheel(canvas: HTMLCanvasElement, slices: ColorSlice[], rot: number,
   ctx.beginPath(); ctx.arc(cx,cy,hR+2,0,2*Math.PI);
   ctx.fillStyle="#fff"; ctx.fill(); ctx.restore();
 
-  // White hub body
+  // White hub body (logo rendered as sharp HTML overlay on top)
   ctx.beginPath(); ctx.arc(cx,cy,hR,0,2*Math.PI);
   ctx.fillStyle="#ffffff"; ctx.fill();
-
-  // Center logo (fixed — does not spin with wheel)
-  if(logo?.complete&&logo.naturalWidth>0){
-    const pad=hR*0.14, logoR=hR-pad;
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx,cy,logoR,0,2*Math.PI); ctx.clip();
-    const aspect=logo.naturalWidth/logo.naturalHeight;
-    let dw=logoR*2, dh=logoR*2;
-    if(aspect>1) dh=dw/aspect; else dw=dh*aspect;
-    ctx.drawImage(logo,cx-dw/2,cy-dh/2,dw,dh);
-    ctx.restore();
-  }else{
-    ctx.save(); ctx.translate(cx,cy); ctx.rotate(rot*2.5);
-    ctx.font=`${hR*1.5}px serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.globalAlpha=0.85; ctx.fillStyle="#ff80b8"; ctx.fillText("✿",0,1); ctx.globalAlpha=1;
-    ctx.restore();
-  }
 
   // Hub border
   ctx.beginPath(); ctx.arc(cx,cy,hR,0,2*Math.PI);
@@ -217,6 +200,24 @@ function tickParticles(ctx:CanvasRenderingContext2D, ps:Particle[], W:number, H:
 
 const CS = 500;
 
+function setupHiDPICanvas(canvas: HTMLCanvasElement, displaySize: number) {
+  const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2);
+  canvas.width = Math.round(displaySize * dpr);
+  canvas.height = Math.round(displaySize * dpr);
+  canvas.style.width = `${displaySize}px`;
+  canvas.style.height = `${displaySize}px`;
+  const ctx = canvas.getContext("2d");
+  if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return displaySize;
+}
+
+function calcWheelSize(w: number, h: number, fullscreen: boolean) {
+  const pad = fullscreen ? 56 : 88;
+  const byW = w - pad;
+  const byH = h - (fullscreen ? 96 : 168);
+  return Math.max(240, Math.min(520, Math.floor(Math.min(byW * 0.88, byH * 0.68))));
+}
+
 export default function SpinnerPage() {
   const wheelRef  = useRef<HTMLCanvasElement>(null);
   const confRef   = useRef<HTMLCanvasElement>(null);
@@ -225,11 +226,13 @@ export default function SpinnerPage() {
   const rotRef    = useRef(0);
   const pRef      = useRef<Particle[]>([]);
   const audioRef  = useRef<AudioContext|null>(null);
-  const logoRef   = useRef<HTMLImageElement|null>(null);
+  const mainRef   = useRef<HTMLElement>(null);
 
   const [slices,   setSlices]  = useState<ColorSlice[]>(DEFAULT_SLICES);
   const slicesRef = useRef(DEFAULT_SLICES);
   useEffect(()=>{slicesRef.current=slices;},[slices]);
+
+  const [wheelSize, setWheelSize] = useState(400);
 
   const [spinning, setSpinning]= useState(false);
   const [winner,   setWinner]  = useState<ColorSlice|null>(null);
@@ -272,6 +275,34 @@ export default function SpinnerPage() {
     document.documentElement.classList.toggle("spinner-fullscreen",isFS);
     return ()=>document.documentElement.classList.remove("spinner-fullscreen");
   },[isFS]);
+  useEffect(()=>{
+    document.documentElement.classList.add("spinner-page");
+    return ()=>document.documentElement.classList.remove("spinner-page");
+  },[]);
+
+  // ── Responsive wheel size (iPad / tablet friendly) ───────────────────────
+  const redrawWheel=useCallback((size:number)=>{
+    if(!wheelRef.current)return;
+    setupHiDPICanvas(wheelRef.current,size);
+    drawWheel(wheelRef.current,slicesRef.current,rotRef.current,0,size);
+  },[]);
+
+  useEffect(()=>{
+    const el=mainRef.current;
+    if(!el)return;
+    const measure=()=>{
+      const {width,height}=el.getBoundingClientRect();
+      setWheelSize(calcWheelSize(width,height,isFS));
+    };
+    measure();
+    const ro=new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize",measure);
+    window.addEventListener("orientationchange",measure);
+    return ()=>{ro.disconnect();window.removeEventListener("resize",measure);window.removeEventListener("orientationchange",measure);};
+  },[isFS]);
+
+  useEffect(()=>{redrawWheel(wheelSize);},[wheelSize,slices,redrawWheel]);
 
   // ── Audio ───────────────────────────────────────────────────────────────────
   const ac=useCallback(()=>{
@@ -392,21 +423,6 @@ export default function SpinnerPage() {
     }catch{/*ignore*/}
   },[muted,ac]);
 
-  // ── Load center logo ────────────────────────────────────────────────────────
-  useEffect(()=>{
-    const img=new Image();
-    img.src="/logo.svg";
-    img.onload=()=>{
-      logoRef.current=img;
-      if(wheelRef.current) drawWheel(wheelRef.current,slicesRef.current,rotRef.current,0,img);
-    };
-  },[]);
-
-  // ── Draw ────────────────────────────────────────────────────────────────────
-  useEffect(()=>{
-    if(wheelRef.current) drawWheel(wheelRef.current,slices,rotRef.current,0,logoRef.current);
-  },[slices]);
-
   // ── Confetti ────────────────────────────────────────────────────────────────
   const stopConf=useCallback(()=>{
     cancelAnimationFrame(cAnimRef.current);
@@ -444,11 +460,17 @@ export default function SpinnerPage() {
       const cur=start+total*easeOutQuint(t);
       rotRef.current=cur;
       if(cur-lastTick>=segA){lastTick=cur;playTick(300+(1-t)*700);}
-      if(wheelRef.current)drawWheel(wheelRef.current,slices,cur,1-t,logoRef.current);
+      if(wheelRef.current){
+        setupHiDPICanvas(wheelRef.current,wheelSize);
+        drawWheel(wheelRef.current,slices,cur,1-t,wheelSize);
+      }
       if(t<1){animRef.current=requestAnimationFrame(go);return;}
 
       rotRef.current=start+total;
-      if(wheelRef.current)drawWheel(wheelRef.current,slices,start+total,0,logoRef.current);
+      if(wheelRef.current){
+        setupHiDPICanvas(wheelRef.current,wheelSize);
+        drawWheel(wheelRef.current,slices,start+total,0,wheelSize);
+      }
 
       const norm=(((-(Math.PI/2))-(start+total))%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
       const win=slices[Math.floor(norm/segA)%n];
@@ -457,7 +479,7 @@ export default function SpinnerPage() {
       setTimeout(()=>{setEggOpen(true);playSurprise();startConf();},900);
     };
     animRef.current=requestAnimationFrame(go);
-  },[spinning,slices,playTick,playCrack,playSurprise,startConf,stopConf]);
+  },[spinning,slices,wheelSize,playTick,playCrack,playSurprise,startConf,stopConf]);
 
   useEffect(()=>()=>{cancelAnimationFrame(animRef.current);cancelAnimationFrame(cAnimRef.current);},[]);
 
@@ -473,13 +495,16 @@ export default function SpinnerPage() {
     cancelAnimationFrame(animRef.current);rotRef.current=0;
     setSlices(DEFAULT_SLICES);setSpinning(false);
     setWinner(null);setShowWin(false);setEggOpen(false);stopConf();
-    setTimeout(()=>{if(wheelRef.current)drawWheel(wheelRef.current,DEFAULT_SLICES,0,0,logoRef.current);},50);
+    setTimeout(()=>{if(wheelRef.current){setupHiDPICanvas(wheelRef.current,wheelSize);drawWheel(wheelRef.current,DEFAULT_SLICES,0,0,wheelSize);}},50);
   };
 
   // ─────────────────────────────────────────────────────────────────────────────
 
+  const hubSize = Math.round((wheelSize - 52) * 0.19);
+  const framePad = 36;
+
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden"
+    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden"
       style={{ background:"linear-gradient(135deg,#ffd6e8 0%,#e8d0ff 45%,#cce0ff 100%)" }}>
 
       {/* ── Cute background blobs ──────────────────────────────────────────── */}
@@ -495,7 +520,7 @@ export default function SpinnerPage() {
       </div>
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className={cn("relative z-10 shrink-0 flex items-center justify-between px-5 py-3",isFS&&"hidden")}
+      <header className={cn("relative z-10 shrink-0 flex items-center justify-between px-4 py-2 md:px-5 md:py-3",isFS&&"hidden")}
         style={{ borderBottom:"1px solid rgba(255,120,180,0.35)", background:"rgba(255,200,230,0.55)", backdropFilter:"blur(20px)" }}>
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-2xl flex items-center justify-center text-xl shadow-lg"
@@ -530,10 +555,10 @@ export default function SpinnerPage() {
       </header>
 
       {/* ── Body ───────────────────────────────────────────────────────────── */}
-      <div className="relative z-10 flex flex-1 overflow-hidden">
+      <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
 
-        {/* ── Left panel ─────────────────────────────────────────────────── */}
-        <aside className={cn("hidden md:flex w-52 xl:w-60 shrink-0 flex-col overflow-hidden",isFS&&"!hidden")}
+        {/* ── Left panel (desktop only — hidden on iPad) ──────────────────── */}
+        <aside className={cn("hidden xl:flex w-52 shrink-0 flex-col overflow-hidden",isFS&&"!hidden")}
           style={{ borderRight:"1px solid rgba(255,120,180,0.3)", background:"rgba(255,185,220,0.45)", backdropFilter:"blur(20px)" }}>
 
           <div className="flex items-center justify-between p-4 pb-2">
@@ -589,7 +614,7 @@ export default function SpinnerPage() {
         </aside>
 
         {/* ── Main wheel area ─────────────────────────────────────────────── */}
-        <main className="flex flex-1 flex-col items-center justify-center gap-5 overflow-hidden p-4 relative">
+        <main ref={mainRef} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden px-3 py-2 md:gap-3 md:px-4 md:py-3 relative">
 
           {/* Fullscreen floating controls */}
           {isFS&&(
@@ -607,16 +632,16 @@ export default function SpinnerPage() {
             </div>
           )}
 
-          {/* Floating cute emojis */}
+          {/* Floating cute emojis — desktop only */}
           {["🌸","💎","⭐","🦋","💝","🌈","🍀","✨","🎀","💫"].map((em,i)=>(
-            <span key={i} className="absolute pointer-events-none select-none text-xl"
+            <span key={i} className="absolute pointer-events-none select-none text-xl hidden lg:block"
               style={{ top:`${7+(i*9.7)%84}%`, left:`${3+(i*11.3)%93}%`,
                 opacity:0.45+(i%3)*0.1,
                 animation:`spFloat ${3.5+(i%4)*0.7}s ease-in-out ${i*0.4}s infinite alternate` }}>{em}</span>
           ))}
 
           {/* Status pill */}
-          <div className="flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium"
+          <div className="shrink-0 flex items-center gap-2 rounded-full px-3 py-1 text-xs md:px-4 md:py-1.5 md:text-sm font-medium"
             style={{ background:"rgba(255,160,210,0.45)", border:"1px solid rgba(255,100,170,0.45)", color:"#9d1a5e", backdropFilter:"blur(10px)" }}>
             {spinning
               ? <><span className="h-2 w-2 rounded-full bg-pink-400 animate-pulse"/>Spinning your destiny…</>
@@ -626,43 +651,56 @@ export default function SpinnerPage() {
           </div>
 
           {/* Wheel with pointer */}
-          <div className="relative flex items-center justify-center">
+          <div className="relative shrink-0 flex items-center justify-center overflow-visible"
+            style={{ width: wheelSize + framePad * 2, height: wheelSize + framePad * 2 }}>
             {/* Glow rings */}
-            <div className="absolute rounded-full pointer-events-none"
-              style={{ width:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 36px)`, height:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 36px)`,
+            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
+              style={{ width:wheelSize+36, height:wheelSize+36,
                 border:"2px solid rgba(255,100,160,0.65)", boxShadow:"0 0 24px rgba(255,80,150,0.3)",
                 animation:"spPulse 3s ease-in-out infinite" }}/>
-            <div className="absolute rounded-full pointer-events-none"
-              style={{ width:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 68px)`, height:`calc(${isFS?"min(78vh,680px)":"min(78vmin,500px)"} + 68px)`,
+            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
+              style={{ width:wheelSize+68, height:wheelSize+68,
                 border:"1px solid rgba(255,150,190,0.45)", boxShadow:"0 0 16px rgba(255,100,160,0.2)",
                 animation:"spPulse 3s ease-in-out 1.2s infinite" }}/>
 
-            {/* Pink pointer */}
-            <div className="absolute z-20 pointer-events-none"
-              style={{ top:0, left:"50%", transform:"translate(-50%,-50%)" }}>
-              <div style={{ width:0, height:0,
-                borderLeft:"14px solid transparent", borderRight:"14px solid transparent",
-                borderTop:"28px solid #ff6b9d",
-                filter:"drop-shadow(0 0 10px rgba(255,107,157,0.8)) drop-shadow(0 4px 6px rgba(0,0,0,0.15))" }}/>
-              <div style={{ width:28, height:4, background:"linear-gradient(90deg,transparent,#ffb3c6,transparent)", marginTop:-1, opacity:0.7 }}/>
-            </div>
+            {/* Canvas + logo share the same exact box so hub alignment is pixel-perfect */}
+            <div className="relative" style={{ width:wheelSize, height:wheelSize }}>
+              {/* Pink pointer */}
+              <div className="absolute left-1/2 top-0 z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+                <div style={{ width:0, height:0,
+                  borderLeft:"14px solid transparent", borderRight:"14px solid transparent",
+                  borderTop:"28px solid #ff6b9d",
+                  filter:"drop-shadow(0 0 10px rgba(255,107,157,0.8)) drop-shadow(0 4px 6px rgba(0,0,0,0.15))" }}/>
+                <div style={{ width:28, height:4, background:"linear-gradient(90deg,transparent,#ffb3c6,transparent)", marginTop:-1, opacity:0.7 }}/>
+              </div>
 
-            <canvas ref={wheelRef} width={CS} height={CS} className="relative z-10 block"
-              style={{ width:isFS?"min(78vh,680px)":"min(78vmin,500px)", height:isFS?"min(78vh,680px)":"min(78vmin,500px)",
-                filter:spinning?"drop-shadow(0 0 40px rgba(255,80,140,0.75))":"drop-shadow(0 0 28px rgba(255,80,140,0.45))", borderRadius:"50%" }}/>
+              <canvas ref={wheelRef} width={CS} height={CS} className="relative z-10 block rounded-full"
+                style={{
+                  width:wheelSize, height:wheelSize,
+                  filter:spinning?"drop-shadow(0 0 40px rgba(255,80,140,0.75))":"drop-shadow(0 0 28px rgba(255,80,140,0.45))",
+                }}/>
+
+              {/* Sharp SVG logo overlay — centered on canvas hub */}
+              <div className="absolute left-1/2 top-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white pointer-events-none"
+                style={{ width:hubSize, height:hubSize,
+                  boxShadow:"0 0 0 2px rgba(66,133,244,0.95)" }}>
+                <img src="/logo.svg" alt="" draggable={false}
+                  className="block object-contain object-center rounded-full"
+                  style={{ width:hubSize*0.82, height:hubSize*0.82 }}/>
+              </div>
+            </div>
           </div>
 
           {/* Spin button */}
           <button onClick={spin} disabled={spinning}
-            className="relative overflow-hidden rounded-3xl font-extrabold select-none transition-all duration-200"
-            style={{ padding:"16px 48px", fontSize:"1.1rem", cursor:spinning?"not-allowed":"pointer",
+            className="relative shrink-0 overflow-hidden rounded-3xl font-extrabold select-none transition-all duration-200"
+            style={{ padding:"14px 40px", fontSize:"1rem", cursor:spinning?"not-allowed":"pointer",
               background:spinning
                 ?"rgba(200,180,200,0.3)"
                 :"linear-gradient(135deg,#ff85a1 0%,#ff6b9d 40%,#e855a0 75%,#ff85a1 100%)",
               color:spinning?"rgba(150,100,120,0.5)":"#ffffff",
               boxShadow:spinning?"none":"0 0 40px rgba(255,107,157,0.45), 0 8px 24px rgba(255,107,157,0.3), inset 0 1px 0 rgba(255,255,255,0.35)",
               border:"1.5px solid rgba(255,255,255,0.35)",
-              marginTop: "40px",
               transform:spinning?"scale(0.95)":undefined }}
             onMouseEnter={e=>{if(!spinning)e.currentTarget.style.transform="scale(1.06)";}}
             onMouseLeave={e=>{e.currentTarget.style.transform=spinning?"scale(0.95)":"scale(1)";}}>
@@ -782,7 +820,7 @@ export default function SpinnerPage() {
                   ✕
                 </button>
               </div>
-              <p className="mt-3 text-[10px] font-semibold" style={{color:"#d060a0"}}>Click anywhere to close</p>
+              {/* <p className="mt-3 text-[10px] font-semibold" style={{color:"#d060a0"}}>Click anywhere to close</p> */}
             </div>
 
             <div className="h-1 w-full" style={{ background:`linear-gradient(90deg,transparent,${winner.color},transparent)` }}/>
@@ -804,6 +842,11 @@ export default function SpinnerPage() {
         @keyframes spPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(1.025)}}
         html.spinner-fullscreen [data-dashboard-sidebar]{display:none!important}
         html.spinner-fullscreen main.flex-1{max-width:100%}
+        html.spinner-page main.flex-1{overflow:hidden!important;height:100%;min-height:0}
+        @media (min-width:768px) and (max-width:1366px){
+          html.spinner-page [data-dashboard-sidebar]{display:none!important}
+          html.spinner-page main.flex-1{max-width:100%}
+        }
         @keyframes spShimmer{0%{left:-120%}100%{left:220%}}
         @keyframes eggLid{
           0%  {transform:rotate(0deg) translateY(0);opacity:1}
