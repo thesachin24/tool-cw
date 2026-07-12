@@ -212,10 +212,12 @@ function setupHiDPICanvas(canvas: HTMLCanvasElement, displaySize: number) {
 }
 
 function calcWheelSize(w: number, h: number, fullscreen: boolean) {
-  const pad = fullscreen ? 56 : 88;
-  const byW = w - pad;
-  const byH = h - (fullscreen ? 96 : 168);
-  return Math.max(240, Math.min(520, Math.floor(Math.min(byW * 0.88, byH * 0.68))));
+  const uiOverhead = fullscreen ? 108 : 176;
+  const frameScale = 1.136 + 0.08;
+  const byW = w - 32;
+  const byH = h - uiOverhead;
+  const maxWheel = Math.min(byW / frameScale, byH / frameScale);
+  return Math.max(220, Math.min(520, Math.floor(maxWheel * 0.96)));
 }
 
 export default function SpinnerPage() {
@@ -261,15 +263,33 @@ export default function SpinnerPage() {
 
   // ── Fullscreen ──────────────────────────────────────────────────────────────
   const enterFS=useCallback(async()=>{
-    try{await document.documentElement.requestFullscreen();}catch{setIsFS(true);}
+    const el=document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+    try{
+      if(el.requestFullscreen) await el.requestFullscreen();
+      else if(el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+      else setIsFS(true);
+    }catch{setIsFS(true);}
   },[]);
   const exitFS=useCallback(async()=>{
-    try{if(document.fullscreenElement)await document.exitFullscreen();else setIsFS(false);}catch{setIsFS(false);}
+    setIsFS(false);
+    const doc=document as Document & { webkitExitFullscreen?: () => Promise<void> };
+    try{
+      if(document.fullscreenElement) await document.exitFullscreen();
+      else if(doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+    }catch{/* ignore */}
   },[]);
   useEffect(()=>{
-    const fn=()=>setIsFS(!!document.fullscreenElement);
+    const fn=()=>{
+      const native=!!(document.fullscreenElement
+        ||(document as Document&{webkitFullscreenElement?:Element}).webkitFullscreenElement);
+      setIsFS(native);
+    };
     document.addEventListener("fullscreenchange",fn);
-    return ()=>document.removeEventListener("fullscreenchange",fn);
+    document.addEventListener("webkitfullscreenchange",fn);
+    return ()=>{
+      document.removeEventListener("fullscreenchange",fn);
+      document.removeEventListener("webkitfullscreenchange",fn);
+    };
   },[]);
   useEffect(()=>{
     document.documentElement.classList.toggle("spinner-fullscreen",isFS);
@@ -501,10 +521,18 @@ export default function SpinnerPage() {
   // ─────────────────────────────────────────────────────────────────────────────
 
   const hubSize = Math.round((wheelSize - 52) * 0.19);
-  const framePad = 36;
+  const ringInner = Math.round(wheelSize * 1.072);
+  const ringOuter = Math.round(wheelSize * 1.136);
+  const framePad = Math.max(20, Math.round(wheelSize * 0.08));
+  const frameSize = ringOuter + framePad;
+  const pointerW = Math.max(10, Math.round(wheelSize * 0.028));
+  const pointerH = Math.max(20, Math.round(wheelSize * 0.056));
 
   return (
-    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden"
+    <div className={cn(
+      "relative flex w-full flex-col overflow-hidden",
+      isFS ? "fixed inset-0 z-50 h-[100dvh] min-h-[100dvh] w-screen" : "h-full min-h-0"
+    )}
       style={{ background:"linear-gradient(135deg,#ffd6e8 0%,#e8d0ff 45%,#cce0ff 100%)" }}>
 
       {/* ── Cute background blobs ──────────────────────────────────────────── */}
@@ -651,42 +679,59 @@ export default function SpinnerPage() {
           </div>
 
           {/* Wheel with pointer */}
-          <div className="relative shrink-0 flex items-center justify-center overflow-visible"
-            style={{ width: wheelSize + framePad * 2, height: wheelSize + framePad * 2 }}>
-            {/* Glow rings */}
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
-              style={{ width:wheelSize+36, height:wheelSize+36,
-                border:"2px solid rgba(255,100,160,0.65)", boxShadow:"0 0 24px rgba(255,80,150,0.3)",
-                animation:"spPulse 3s ease-in-out infinite" }}/>
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
-              style={{ width:wheelSize+68, height:wheelSize+68,
-                border:"1px solid rgba(255,150,190,0.45)", boxShadow:"0 0 16px rgba(255,100,160,0.2)",
-                animation:"spPulse 3s ease-in-out 1.2s infinite" }}/>
+          <div className="relative shrink-0 overflow-visible"
+            style={{ width: frameSize, height: frameSize }}>
+            {/* Canvas + rings share one centered box — sizes scale with wheelSize */}
+            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+              style={{ width: wheelSize, height: wheelSize }}>
+              {/* Glow rings — positioned from center without transform (avoids pulse drift) */}
+              <div className="absolute rounded-full pointer-events-none sp-glow-inner"
+                style={{
+                  width: ringInner, height: ringInner,
+                  left: `calc(50% - ${ringInner / 2}px)`,
+                  top: `calc(50% - ${ringInner / 2}px)`,
+                  border: `${Math.max(1.5, wheelSize * 0.004)}px solid rgba(255,100,160,0.65)`,
+                  boxShadow: `0 0 ${Math.round(wheelSize * 0.05)}px rgba(255,80,150,0.3)`,
+                }}/>
+              <div className="absolute rounded-full pointer-events-none sp-glow-outer"
+                style={{
+                  width: ringOuter, height: ringOuter,
+                  left: `calc(50% - ${ringOuter / 2}px)`,
+                  top: `calc(50% - ${ringOuter / 2}px)`,
+                  border: `${Math.max(1, wheelSize * 0.002)}px solid rgba(255,150,190,0.45)`,
+                  boxShadow: `0 0 ${Math.round(wheelSize * 0.035)}px rgba(255,100,160,0.2)`,
+                }}/>
 
-            {/* Canvas + logo share the same exact box so hub alignment is pixel-perfect */}
-            <div className="relative" style={{ width:wheelSize, height:wheelSize }}>
               {/* Pink pointer */}
-              <div className="absolute left-1/2 top-0 z-20 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-                <div style={{ width:0, height:0,
-                  borderLeft:"14px solid transparent", borderRight:"14px solid transparent",
-                  borderTop:"28px solid #ff6b9d",
-                  filter:"drop-shadow(0 0 10px rgba(255,107,157,0.8)) drop-shadow(0 4px 6px rgba(0,0,0,0.15))" }}/>
-                <div style={{ width:28, height:4, background:"linear-gradient(90deg,transparent,#ffb3c6,transparent)", marginTop:-1, opacity:0.7 }}/>
+              <div className="absolute left-1/2 z-20 -translate-x-1/2 pointer-events-none"
+                style={{ top: -pointerH / 2 }}>
+                <div style={{ width: 0, height: 0,
+                  borderLeft: `${pointerW}px solid transparent`,
+                  borderRight: `${pointerW}px solid transparent`,
+                  borderTop: `${pointerH}px solid #ff6b9d`,
+                  filter: "drop-shadow(0 0 10px rgba(255,107,157,0.8)) drop-shadow(0 4px 6px rgba(0,0,0,0.15))" }}/>
+                <div style={{
+                  width: pointerW * 2, height: Math.max(3, wheelSize * 0.008),
+                  background: "linear-gradient(90deg,transparent,#ffb3c6,transparent)",
+                  margin: "-1px auto 0", opacity: 0.7,
+                }}/>
               </div>
 
               <canvas ref={wheelRef} width={CS} height={CS} className="relative z-10 block rounded-full"
                 style={{
-                  width:wheelSize, height:wheelSize,
-                  filter:spinning?"drop-shadow(0 0 40px rgba(255,80,140,0.75))":"drop-shadow(0 0 28px rgba(255,80,140,0.45))",
+                  width: wheelSize, height: wheelSize,
+                  filter: spinning
+                    ? `drop-shadow(0 0 ${Math.round(wheelSize * 0.08)}px rgba(255,80,140,0.75))`
+                    : `drop-shadow(0 0 ${Math.round(wheelSize * 0.056)}px rgba(255,80,140,0.45))`,
                 }}/>
 
               {/* Sharp SVG logo overlay — centered on canvas hub */}
               <div className="absolute left-1/2 top-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white pointer-events-none"
-                style={{ width:hubSize, height:hubSize,
-                  boxShadow:"0 0 0 2px rgba(66,133,244,0.95)" }}>
+                style={{ width: hubSize, height: hubSize,
+                  boxShadow: "0 0 0 2px rgba(66,133,244,0.95)" }}>
                 <img src="/logo.svg" alt="" draggable={false}
                   className="block object-contain object-center rounded-full"
-                  style={{ width:hubSize*0.82, height:hubSize*0.82 }}/>
+                  style={{ width: hubSize * 0.82, height: hubSize * 0.82 }}/>
               </div>
             </div>
           </div>
@@ -839,9 +884,20 @@ export default function SpinnerPage() {
         @keyframes spOrb3{from{transform:translate(0,0)}to{transform:translate(-8%,5%)}}
         @keyframes spOrb4{from{transform:translate(0,0)}to{transform:translate(5%,-8%)}}
         @keyframes spFloat{from{transform:translateY(0) rotate(-5deg) scale(1)}to{transform:translateY(-14px) rotate(7deg) scale(1.08)}}
-        @keyframes spPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(1.025)}}
+        @keyframes spPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(1.02)}}
+        .sp-glow-inner{animation:spPulse 3s ease-in-out infinite;transform-origin:center center}
+        .sp-glow-outer{animation:spPulse 3s ease-in-out 1.2s infinite;transform-origin:center center}
+        html.spinner-fullscreen,html.spinner-fullscreen body{
+          background:linear-gradient(135deg,#ffd6e8 0%,#e8d0ff 45%,#cce0ff 100%)!important;
+          overflow:hidden!important;height:100%!important;min-height:100dvh!important;
+        }
         html.spinner-fullscreen [data-dashboard-sidebar]{display:none!important}
-        html.spinner-fullscreen main.flex-1{max-width:100%}
+        html.spinner-fullscreen .flex.h-screen.overflow-hidden.bg-background{
+          background:transparent!important;height:100dvh!important;min-height:100dvh!important;
+        }
+        html.spinner-fullscreen main.flex-1{
+          max-width:100%;overflow:hidden!important;height:100dvh!important;min-height:100dvh!important;padding:0!important;margin:0!important;
+        }
         html.spinner-page main.flex-1{overflow:hidden!important;height:100%;min-height:0}
         @media (min-width:768px) and (max-width:1366px){
           html.spinner-page [data-dashboard-sidebar]{display:none!important}
